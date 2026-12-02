@@ -22,6 +22,23 @@ export function wavePace(number) {
   return Math.min(1.95, 1 + 0.075 * (number - 1));
 }
 
+/** The sectors of the run, five waves each, named for what waits at their end. */
+const SECTORS = ['THE DRIFT', 'EMBER REACH', 'THE HOLLOW', 'STARFALL', 'THE DEEP', 'NULL CROWN'];
+
+/** The sector wave `number` lies in: its number (from 1) and its name. */
+export function sectorOf(number) {
+  const index = Math.floor((number - 1) / WAVE.bossEvery);
+  return { number: index + 1, name: SECTORS[Math.min(index, SECTORS.length - 1)] };
+}
+
+/** What the next few waves bring, for the HUD: the next boss and the next new enemy kind. */
+export function lookAhead(number) {
+  const bossWave = Math.ceil(number / WAVE.bossEvery) * WAVE.bossEvery;
+  const boss = bossOf(bossWave);
+  const unlock = UNLOCKS.find((entry) => entry.wave > number);
+  return { bossIn: bossWave - number, boss: boss.kind, unlock: unlock ? { kind: unlock.kind, in: unlock.wave - number } : null, armourIn: 6 - ((number - 1) % 6) };
+}
+
 /** Extra hit points every enemy but Motes and Spores carries on wave `number`: +1 every six waves. */
 export function armorOf(number) {
   return Math.floor((number - 1) / 6);

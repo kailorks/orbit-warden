@@ -1,7 +1,7 @@
 // Draws the play field: the starfield and polar grid, the Brink, the warden's ring, the Heartstone,
 // Lancer warning lines, every enemy, bolts, the flare, sparks, score popups and the aim reticle.
 // The HUD and the title / pause / game-over screens are drawn over it by hud.js.
-import { COLORS, CORE, FIELD, FLARE, MONO, ORBIT } from './config.js';
+import { ARENA, COLORS, CORE, FIELD, FLARE, MONO, ORBIT } from './config.js';
 import { ENEMY_KINDS, isBossPart } from './enemies.js';
 import { SPAWN_DELAY, edgePoint } from './world.js';
 import { createRandom } from './random.js';
@@ -126,8 +126,8 @@ function drawSpawnWarnings(ctx, world, time) {
     if (until > 0.9) break;
     const edge = edgePoint(spawn.angle);
     const inward = spawn.angle + Math.PI;
-    const x = Math.max(22, Math.min(FIELD.width - 22, edge.x + Math.cos(inward) * 48));
-    const y = Math.max(22, Math.min(FIELD.height - 22, edge.y + Math.sin(inward) * 48));
+    const x = Math.max(ARENA.left + 22, Math.min(ARENA.right - 22, edge.x + Math.cos(inward) * 48));
+    const y = Math.max(ARENA.top + 22, Math.min(ARENA.bottom - 22, edge.y + Math.sin(inward) * 48));
     const blink = Math.floor(time * 10) % 2 === 0 ? 1 : 0.55;
     ctx.save();
     ctx.globalAlpha = blink * Math.min(1, (0.9 - until) * 3 + 0.3);

@@ -379,8 +379,12 @@ export function drawEnemy(ctx, enemy, ship, time) {
   ctx.restore();
 }
 
-/** A small icon of `kind` for the title's swarm guide. */
-export function drawEnemyIcon(ctx, kind, x, y, time) {
+/** A small icon of `kind` for the title's swarm guide and the side panel, `scale` times its size. */
+export function drawEnemyIcon(ctx, kind, x, y, time, scale = 1) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.translate(-x, -y);
   const fake = { kind, x, y, radius: Math.min(ENEMY_KINDS[kind].radius, 22), flash: 0, phase: 1, age: time, spin: 1, state: 'aim', facing: -0.6, vx: 1, vy: 0 };
   if (kind === 'maw') fake.radius = 24;
   if (kind === 'wyrm') {
@@ -389,4 +393,5 @@ export function drawEnemyIcon(ctx, kind, x, y, time) {
     fake.state = 'warn';
   }
   drawEnemy(ctx, fake, { x: x + 40, y: y - 30 }, time);
+  ctx.restore();
 }

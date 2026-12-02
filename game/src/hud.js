@@ -1,67 +1,15 @@
-// The heads-up display and the screens around a run. During play: the score big at the top centre
-// with the chain multiplier under it, the wave number top left, lives counted as warden icons top
-// right, the flare meter at the bottom, the build of boons bottom right, a boss's health bar when
-// one is out, the wave / death banners and the boon draft between waves. Around play: the title
-// screen with the swarm guide, pause, and the game over screen with the final score, its grade and
-// the build that made it.
+// The heads-up display and the screens around a run. During play: the two side panels (see
+// side-panels.js), the score big at the top of the arena with the chain multiplier under it, the
+// flare meter at its foot, a boss's health bar when one is out, the wave / death banners and the
+// boon draft between waves. Around play: the title screen with the swarm guide, pause, and the game
+// over screen with the final score, its grade, the run goals finished and the build that made it.
 import { COLORS, FIELD, FONT, MONO } from './config.js';
 import { ENEMY_KINDS } from './enemies.js';
 import { gradeFor, multiplier } from './scoring.js';
 import { drawEnemyIcon } from './sprites.js';
 import { drawBoonGlyph, drawBuild, drawDraft } from './boon-cards.js';
-
-const comma = (value) => Math.floor(value).toLocaleString('en-US');
-
-function text(ctx, value, x, y, { size = 16, color = COLORS.hud, align = 'left', font = FONT, weight = 'bold', glow = 0, stroke = true } = {}) {
-  ctx.font = `${weight} ${size}px ${font}`;
-  ctx.textAlign = align;
-  ctx.textBaseline = 'alphabetic';
-  if (stroke) {
-    ctx.lineWidth = Math.max(3, size / 7);
-    ctx.strokeStyle = 'rgba(6, 3, 14, 0.85)';
-    ctx.lineJoin = 'round';
-    ctx.strokeText(value, x, y);
-  }
-  if (glow > 0) {
-    ctx.shadowColor = color;
-    ctx.shadowBlur = glow;
-  }
-  ctx.fillStyle = color;
-  ctx.fillText(value, x, y);
-  ctx.shadowBlur = 0;
-}
-
-function lifeIcon(ctx, x, y, size) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(-Math.PI / 2);
-  ctx.shadowColor = COLORS.ship;
-  ctx.shadowBlur = 10;
-  ctx.fillStyle = COLORS.ship;
-  ctx.strokeStyle = '#0a0614';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(size, 0);
-  ctx.lineTo(-size * 0.6, -size * 0.7);
-  ctx.lineTo(-size * 0.3, 0);
-  ctx.lineTo(-size * 0.6, size * 0.7);
-  ctx.closePath();
-  ctx.stroke();
-  ctx.fill();
-  ctx.restore();
-}
-
-function panel(ctx, x, y, width, height, alpha = 0.55) {
-  ctx.save();
-  ctx.fillStyle = `rgba(10, 6, 24, ${alpha})`;
-  ctx.strokeStyle = 'rgba(140, 120, 255, 0.35)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.roundRect(x, y, width, height, 10);
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
-}
+import { drawLeftPanel, drawRightPanel } from './side-panels.js';
+import { comma, panel, text } from './ui-kit.js';
 
 function drawScore(ctx, world) {
   const score = world.scoring;
@@ -77,23 +25,6 @@ function drawScore(ctx, world) {
     ctx.fillStyle = mult >= 4 ? COLORS.gold : COLORS.accent;
     ctx.fillRect(x + 8, 110, (width - 16) * Math.max(0, score.chainTimer / world.stats.chainWindow), 2);
   }
-}
-
-function drawWave(ctx, world, best) {
-  panel(ctx, 18, 14, 168, 74);
-  text(ctx, 'WAVE', 34, 39, { size: 16, color: COLORS.hudDim });
-  text(ctx, String(world.wave.number).padStart(2, '0'), 34, 78, { size: 40, font: MONO, color: '#3ff3ff', glow: 12 });
-  text(ctx, 'HI', 112, 39, { size: 13, color: COLORS.hudDim });
-  text(ctx, comma(Math.max(best, world.scoring.score)), 112, 58, { size: 15, font: MONO, color: COLORS.gold, stroke: false });
-}
-
-function drawLives(ctx, world) {
-  panel(ctx, FIELD.width - 196, 14, 178, 74);
-  text(ctx, 'LIVES', FIELD.width - 34, 39, { size: 16, color: COLORS.hudDim, align: 'right' });
-  const shown = Math.min(world.lives, 5);
-  for (let index = 0; index < shown; index += 1) lifeIcon(ctx, FIELD.width - 46 - index * 30, 64, 12);
-  if (world.lives > 5) text(ctx, `x${world.lives}`, FIELD.width - 182, 38, { size: 14, font: MONO, color: '#7dffb2' });
-  if (world.lives === 0) text(ctx, '0', FIELD.width - 46, 72, { size: 26, font: MONO, color: COLORS.danger, align: 'right' });
 }
 
 function drawFlareMeter(ctx, world, time) {
@@ -131,16 +62,6 @@ function drawBossBar(ctx, world) {
   if (boss.hp < boss.maxHp / 2) text(ctx, 'ENRAGED', x + width + 10, y + 11, { size: 13, color: COLORS.danger });
 }
 
-/** The build so far: one chip per boon, bottom right. */
-function drawBoons(ctx, world) {
-  const kinds = new Set(world.taken.filter((id) => id !== 'mend')).size;
-  if (kinds === 0) return;
-  const rows = Math.ceil(kinds / 7);
-  const top = FIELD.height - 18 - rows * 42 + 8;
-  text(ctx, 'BOONS', FIELD.width - 22, top - 8, { size: 14, color: COLORS.hudDim, align: 'right' });
-  drawBuild(ctx, world, FIELD.width - 22, top, { size: 34, perRow: 7, align: 'right' });
-}
-
 function drawBanner(ctx, world) {
   const banner = world.banner;
   if (!banner) return;
@@ -153,18 +74,12 @@ function drawBanner(ctx, world) {
   ctx.restore();
 }
 
-function drawHints(ctx) {
-  text(ctx, 'A/D orbit   MOUSE aim   CLICK fire   SPACE flare   P pause', 22, FIELD.height - 18, { size: 12, color: 'rgba(220, 215, 255, 0.5)', stroke: false });
-}
-
 /** The in-play HUD over the field. */
 export function drawHud(ctx, world, best, time) {
+  drawLeftPanel(ctx, world, best, time);
+  drawRightPanel(ctx, world, time);
   drawScore(ctx, world);
-  drawWave(ctx, world, best);
-  drawLives(ctx, world);
   drawFlareMeter(ctx, world, time);
-  drawBoons(ctx, world);
-  drawHints(ctx);
   if (world.waveState === 'draft') {
     drawDraft(ctx, world, time);
     return;
@@ -242,7 +157,7 @@ export function drawGameOver(ctx, world, best, isNewBest, time) {
     ['KILLS', comma(final.kills)],
     ['BEST CHAIN', String(final.bestChain)],
     ['BRINK KILLS', comma(final.brinkKills)],
-    ['GRAZES', comma(final.grazes)],
+    ['RUN GOALS', `${final.goals} done`],
   ];
   rows.forEach(([label, value], index) => {
     const column = index % 2;

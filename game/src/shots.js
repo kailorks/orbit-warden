@@ -52,7 +52,7 @@ const SCENES = {
   wyrm(world) {
     const head = (w) => w.enemies.find((e) => e.kind === 'wyrm');
     const diving = (h) => h && h.state === 'dive' && h.timer < 1.5 && h.timer > 1.0 && h.links >= 6 && h.hp < h.maxHp * 0.9;
-    run(world, (w) => w.banner === null && diving(head(w)) && w.lives >= 2, (w) => (w.wave.number >= 10 ? 'fair' : 'good'));
+    run(world, (w) => w.wave.number === 10 && w.banner === null && diving(head(w)) && w.lives >= 2, (w) => (w.wave.number >= 10 ? 'fair' : 'good'));
     return { hud: true };
   },
   title(world) {

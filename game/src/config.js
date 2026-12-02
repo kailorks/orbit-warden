@@ -4,6 +4,12 @@
 /** The logical play field; the canvas is scaled to fit the window with this aspect. */
 export const FIELD = { width: 1280, height: 720 };
 
+/**
+ * The arena: the part of the field the swarm flies in, between the two side panels of the HUD.
+ * Enemies enter from just past its edges and bolts fade out at them.
+ */
+export const ARENA = { left: 240, right: 1040, top: 0, bottom: 720 };
+
 /** Fixed simulation step (seconds): the world always advances in these steps. */
 export const STEP = 1 / 60;
 

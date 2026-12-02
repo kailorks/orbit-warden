@@ -2,15 +2,16 @@
 // destroy enemies, an enemy that touches the warden or reaches the Heartstone costs a life (and the
 // banner says which), every cleared wave opens a boon draft, and the run ends when the last life is
 // gone. Nothing here draws or plays a sound: it pushes `events` that the renderer and the audio read.
-import { BOLT, CORE, FIELD, FLARE, SHIP, WAVE } from './config.js';
+import { ARENA, BOLT, CORE, FLARE, SHIP, WAVE } from './config.js';
 import { createRandom } from './random.js';
 import { ENEMY_KINDS, hitsShield, isBossPart, makeEnemy, makeMaw, updateEnemy } from './enemies.js';
 import { buildWave } from './waves.js';
 import { createWarden, releaseFlare, updateDrones, updateWarden } from './warden.js';
-import { awardGraze, awardKill, awardWaveClear, createScore, tickChain } from './scoring.js';
+import { addPoints, awardGraze, awardKill, awardWaveClear, createScore, tickChain } from './scoring.js';
 import { burst, createEffects, flash, shake, shockRing, updateEffects } from './effects.js';
 import { BOONS, createBoons, deriveStats, openDraft, stepDraft, takeBoon } from './boons.js';
 import { headArmoured, makeWyrm, severCoil, updateWyrmPart } from './wyrm.js';
+import { drawGoals, updateGoals } from './goals.js';
 
 const SPAWN_MARGIN = 26;
 export const SPAWN_DELAY = 0.9;
@@ -47,6 +48,10 @@ export function createWorld(seed, firstWave = 1) {
     wardLeft: 0,
     drones: [],
     bossesFelled: 0,
+    coilsSevered: 0,
+    flawlessWaves: 0,
+    bestFlare: 0,
+    goals: drawGoals(createRandom(seed ^ 0x2545f491)),
   };
   world.stats = deriveStats(world.boons);
   startWave(world, firstWave);
@@ -62,12 +67,12 @@ function startWave(world, number) {
   world.events.push({ type: 'wave', number });
 }
 
-/** Where a ray from the Heartstone at `angle` leaves the screen, just past its edge. */
+/** Where a ray from the Heartstone at `angle` leaves the arena, just past its edge. */
 export function edgePoint(angle) {
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
-  const tx = dx > 0 ? (FIELD.width + SPAWN_MARGIN - CORE.x) / dx : dx < 0 ? (-SPAWN_MARGIN - CORE.x) / dx : Infinity;
-  const ty = dy > 0 ? (FIELD.height + SPAWN_MARGIN - CORE.y) / dy : dy < 0 ? (-SPAWN_MARGIN - CORE.y) / dy : Infinity;
+  const tx = dx > 0 ? (ARENA.right + SPAWN_MARGIN - CORE.x) / dx : dx < 0 ? (ARENA.left - SPAWN_MARGIN - CORE.x) / dx : Infinity;
+  const ty = dy > 0 ? (ARENA.bottom + SPAWN_MARGIN - CORE.y) / dy : dy < 0 ? (ARENA.top - SPAWN_MARGIN - CORE.y) / dy : Infinity;
   const t = Math.min(tx, ty);
   return { x: CORE.x + dx * t, y: CORE.y + dy * t };
 }
@@ -104,6 +109,7 @@ function runDirector(world, dt) {
   }
   if (world.waveState === 'fight' && wave.next >= wave.spawns.length && world.enemies.length === 0) {
     const bonus = awardWaveClear(world, wave.number, !world.lostThisWave);
+    if (bonus > 0) world.flawlessWaves += 1;
     world.waveState = 'clear';
     world.clearTimer = WAVE.breakSeconds + (bonus > 0 ? 0.6 : 0);
     world.banner = { text: `WAVE ${wave.number} CLEAR`, sub: bonus > 0 ? `FLAWLESS  +${bonus.toLocaleString('en-US')}` : 'Next wave incoming', time: world.clearTimer, color: '#7dffb2' };
@@ -154,6 +160,7 @@ function destroy(world, enemy, byFlare) {
       child.x += Math.cos(angle) * 10;
     }
   }
+  if (enemy.kind === 'coil') world.coilsSevered += 1;
   if (enemy.kind === 'coil' && severCoil(world, enemy)) destroy(world, enemy.head, byFlare);
   if (spec.boss) {
     world.bossesFelled += 1;
@@ -231,7 +238,7 @@ function moveBolts(world, dt) {
       break;
     }
   }
-  world.bolts = world.bolts.filter((bolt) => bolt.life > 0 && bolt.x > -40 && bolt.x < FIELD.width + 40 && bolt.y > -40 && bolt.y < FIELD.height + 40);
+  world.bolts = world.bolts.filter((bolt) => bolt.life > 0 && bolt.x > ARENA.left - 30 && bolt.x < ARENA.right + 30 && bolt.y > ARENA.top - 30 && bolt.y < ARENA.bottom + 30);
 }
 
 /** Each drone that touches an enemy deals it a blow, then needs a moment before the next. */
@@ -251,9 +258,11 @@ function droneStrikes(world) {
 function resolveFlare(world) {
   const radius = world.stats.flareRadius;
   world.flare.radius = radius;
+  let caught = 0;
   for (const enemy of world.enemies) {
     if (!enemy.alive) continue;
     if (Math.hypot(enemy.x - world.flare.x, enemy.y - world.flare.y) > radius + enemy.radius) continue;
+    caught += 1;
     if (isBossPart(enemy)) {
       // Bosses and their armoured coils only take a heavy blow; everything else is gone.
       enemy.hp -= ENEMY_KINDS[enemy.kind].boss ? FLARE.bossDamage : FLARE.bossDamage / 3;
@@ -261,6 +270,7 @@ function resolveFlare(world) {
       if (enemy.hp <= 0) destroy(world, enemy, true);
     } else destroy(world, enemy, true);
   }
+  world.bestFlare = Math.max(world.bestFlare, caught);
   shockRing(world.fx, world.flare.x, world.flare.y, '#fff27a', radius, FLARE.duration);
   burst(world.fx, world.flare.x, world.flare.y, '#fff27a', 70, 520);
   flash(world.fx, '#fff6b0', 0.35);
@@ -301,7 +311,7 @@ function moveEnemies(world, dt) {
       } else loseLife(world, `A ${ENEMY_KINDS[enemy.kind].name} breached the Heartstone`);
       continue;
     }
-    if (enemy.kind === 'spore' && (enemy.x < -60 || enemy.x > FIELD.width + 60 || enemy.y < -60 || enemy.y > FIELD.height + 60)) enemy.alive = false;
+    if (enemy.kind === 'spore' && (enemy.x < ARENA.left - 60 || enemy.x > ARENA.right + 60 || enemy.y < ARENA.top - 60 || enemy.y > ARENA.bottom + 60)) enemy.alive = false;
   }
   world.enemies = world.enemies.filter((enemy) => enemy.alive);
 }
@@ -321,7 +331,7 @@ export function stepWorld(world, controls, dt) {
     if (world.dyingTimer <= 0) {
       world.mode = 'over';
       const score = world.scoring;
-      world.final = { score: score.score, wave: world.wave.number, kills: score.kills, bestChain: score.bestChain, grazes: score.grazes, brinkKills: score.brinkKills, bosses: world.bossesFelled, taken: [...world.taken], reason: world.deathReason };
+      world.final = { score: score.score, wave: world.wave.number, kills: score.kills, bestChain: score.bestChain, grazes: score.grazes, brinkKills: score.brinkKills, bosses: world.bossesFelled, taken: [...world.taken], goals: world.goals.reduce((sum, goal) => sum + goal.done, 0), reason: world.deathReason };
       world.events.push({ type: 'gameOver' });
     }
     return;
@@ -340,4 +350,5 @@ export function stepWorld(world, controls, dt) {
   droneStrikes(world);
   moveEnemies(world, dt);
   tickChain(world, dt);
+  updateGoals(world, (points) => addPoints(world, points), dt);
 }

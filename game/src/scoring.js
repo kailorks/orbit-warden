@@ -15,7 +15,8 @@ export function multiplier(score) {
   return Math.min(SCORING.maxMultiplier, 1 + Math.floor(score.chain / SCORING.chainPerStep));
 }
 
-function add(world, points) {
+/** Adds `points` to the score, handing out an extra life at every threshold crossed. */
+export function addPoints(world, points) {
   const score = world.scoring;
   score.score += points;
   while (score.score >= score.nextLife) {
@@ -40,7 +41,7 @@ export function awardKill(world, enemy, byFlare) {
   if (inBrink) score.brinkKills += 1;
   const factor = multiplier(score) * (inBrink ? world.stats.brinkFactor : 1);
   const points = spec.points * factor;
-  add(world, points);
+  addPoints(world, points);
   if (!byFlare) world.flare.charge = Math.min(1, world.flare.charge + FLARE.perKill * world.stats.flareGain * (enemy.kind === 'spore' ? 0.3 : 1));
   world.popups.push({ x: enemy.x, y: enemy.y - enemy.radius - 6, text: `${points}`, tag: inBrink ? `BRINK x${world.stats.brinkFactor}` : '', life: 0.9, max: 0.9, color: inBrink ? '#ff7a95' : spec.color, big: points >= 1000 });
   return points;
@@ -51,7 +52,7 @@ export function awardGraze(world, enemy) {
   const score = world.scoring;
   score.grazes += 1;
   const points = GRAZE.points * multiplier(score) * world.stats.grazePay;
-  add(world, points);
+  addPoints(world, points);
   world.flare.charge = Math.min(1, world.flare.charge + FLARE.perGraze * world.stats.flareGain);
   world.popups.push({ x: world.ship.x, y: world.ship.y - 26, text: `GRAZE +${points}`, tag: '', life: 0.7, max: 0.7, color: '#bff8ff', big: false });
   world.events.push({ type: 'graze', x: enemy.x, y: enemy.y });
@@ -72,7 +73,7 @@ export function tickChain(world, dt) {
 export function awardWaveClear(world, number, flawless) {
   if (!flawless) return 0;
   const points = SCORING.flawlessPerWave * number;
-  add(world, points);
+  addPoints(world, points);
   return points;
 }
 
