@@ -20,11 +20,13 @@ canvas.height = FIELD.height;
 
 /** Letterboxes the 16:9 field inside the window. */
 function fitCanvas() {
-  const scale = Math.min(window.innerWidth / FIELD.width, window.innerHeight / FIELD.height);
+  const width = window.innerWidth || FIELD.width;
+  const height = window.innerHeight || FIELD.height;
+  const scale = Math.min(width / FIELD.width, height / FIELD.height);
   canvas.style.width = `${Math.floor(FIELD.width * scale)}px`;
   canvas.style.height = `${Math.floor(FIELD.height * scale)}px`;
-  canvas.style.left = `${Math.floor((window.innerWidth - FIELD.width * scale) / 2)}px`;
-  canvas.style.top = `${Math.floor((window.innerHeight - FIELD.height * scale) / 2)}px`;
+  canvas.style.left = `${Math.floor((width - FIELD.width * scale) / 2)}px`;
+  canvas.style.top = `${Math.floor((height - FIELD.height * scale) / 2)}px`;
 }
 
 function readBest() {

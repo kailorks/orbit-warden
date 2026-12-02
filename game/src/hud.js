@@ -90,7 +90,7 @@ function drawLives(ctx, world) {
   text(ctx, 'LIVES', FIELD.width - 34, 38, { size: 14, color: COLORS.hudDim, align: 'right' });
   const shown = Math.min(world.lives, 5);
   for (let index = 0; index < shown; index += 1) lifeIcon(ctx, FIELD.width - 46 - index * 30, 64, 12);
-  if (world.lives > 5) text(ctx, `+${world.lives - 5}`, FIELD.width - 196 + 14, 70, { size: 16, font: MONO });
+  if (world.lives > 5) text(ctx, `x${world.lives}`, FIELD.width - 182, 38, { size: 14, font: MONO, color: '#7dffb2' });
   if (world.lives === 0) text(ctx, '0', FIELD.width - 46, 72, { size: 26, font: MONO, color: COLORS.danger, align: 'right' });
 }
 

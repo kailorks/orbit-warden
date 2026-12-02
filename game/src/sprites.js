@@ -35,6 +35,7 @@ export function drawWarden(ctx, ship, time) {
     ctx.stroke();
   }
   ctx.rotate(ship.aim);
+  ctx.scale(1.3, 1.3);
   glow(ctx, COLORS.ship, 22);
   ctx.fillStyle = COLORS.ship;
   ctx.strokeStyle = OUTLINE;

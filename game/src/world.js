@@ -11,7 +11,7 @@ import { awardGraze, awardKill, awardWaveClear, createScore, tickChain } from '.
 import { burst, createEffects, flash, shake, shockRing, updateEffects } from './effects.js';
 
 const SPAWN_MARGIN = 26;
-const SPAWN_DELAY = 0.9;
+export const SPAWN_DELAY = 0.9;
 
 /** A new run from `seed`, starting at wave `firstWave`. */
 export function createWorld(seed, firstWave = 1) {
@@ -52,7 +52,7 @@ function startWave(world, number) {
 }
 
 /** Where a ray from the Heartstone at `angle` leaves the screen, just past its edge. */
-function edgePoint(angle) {
+export function edgePoint(angle) {
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
   const tx = dx > 0 ? (FIELD.width + SPAWN_MARGIN - CORE.x) / dx : dx < 0 ? (-SPAWN_MARGIN - CORE.x) / dx : Infinity;

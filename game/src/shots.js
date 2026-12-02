@@ -30,7 +30,17 @@ const SCENES = {
     return { hud: true };
   },
   boss(world) {
-    run(world, (w) => w.wave.number >= 5 && w.enemies.some((e) => e.kind === 'maw' && e.hp < e.maxHp * 0.72) && w.enemies.some((e) => e.kind === 'spore'));
+    const spread = (w) => w.enemies.filter((e) => e.kind === 'spore' && e.age > 0.45).length >= 4;
+    // The Maw a third hurt, clear of the HUD, its spores fanned out.
+    const framed = (m) => m.hp < m.maxHp * 0.75 && m.hp > m.maxHp * 0.4 && m.y > 200 && m.y < 540;
+    run(world, (w) => w.banner === null && w.enemies.some((e) => e.kind === 'maw' && framed(e)) && spread(w));
+    return { hud: true };
+  },
+  flare(world) {
+    const near = (w) => w.enemies.filter((e) => Math.hypot(e.x - CORE.x, e.y - CORE.y) < 420).length;
+    const kinds = (w) => new Set(w.enemies.map((e) => e.kind)).size;
+    // Just after a flare goes off, with a mixed swarm closing in.
+    run(world, (w) => w.wave.number >= 6 && !w.wave.boss && w.banner === null && w.flare.timer > 0.22 && w.flare.timer < 0.3 && w.enemies.length >= 10 && kinds(w) >= 4 && near(w) >= 4 && w.lives <= 5);
     return { hud: true };
   },
   title(world) {

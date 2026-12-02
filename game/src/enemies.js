@@ -4,13 +4,13 @@
 import { CORE } from './config.js';
 
 export const ENEMY_KINDS = {
-  mote: { name: 'Mote', radius: 13, hp: 1, points: 50, color: '#ff4fa3', speed: 62, blurb: 'drifts straight for the Heartstone' },
-  seeder: { name: 'Seeder', radius: 19, hp: 2, points: 120, color: '#ffa62b', speed: 46, blurb: 'bursts into two Motes' },
-  weaver: { name: 'Weaver', radius: 14, hp: 1, points: 150, color: '#a6ff3d', speed: 44, blurb: 'spirals in around the ring' },
-  lancer: { name: 'Lancer', radius: 15, hp: 2, points: 250, color: '#ff3b4f', speed: 90, blurb: 'aims a red line, then strikes' },
-  bulwark: { name: 'Bulwark', radius: 23, hp: 5, points: 400, color: '#b67bff', speed: 30, blurb: 'shield turns to face you: flank it' },
-  spore: { name: 'Spore', radius: 8, hp: 1, points: 20, color: '#ff7ad9', speed: 175, blurb: 'spat by the Maw' },
-  maw: { name: 'The Maw', radius: 56, hp: 60, points: 3000, color: '#ff2d6f', speed: 60, blurb: 'every fifth wave' },
+  mote: { name: 'Mote', radius: 16, hp: 1, points: 50, color: '#ff4fa3', speed: 62, blurb: 'drifts straight for the Heartstone' },
+  seeder: { name: 'Seeder', radius: 23, hp: 2, points: 120, color: '#ffa62b', speed: 46, blurb: 'bursts into two Motes' },
+  weaver: { name: 'Weaver', radius: 17, hp: 1, points: 150, color: '#a6ff3d', speed: 44, blurb: 'spirals in around the ring' },
+  lancer: { name: 'Lancer', radius: 18, hp: 2, points: 250, color: '#ff3b4f', speed: 90, blurb: 'aims a red line, then strikes' },
+  bulwark: { name: 'Bulwark', radius: 27, hp: 5, points: 400, color: '#b67bff', speed: 30, blurb: 'shield turns to face you: flank it' },
+  spore: { name: 'Spore', radius: 10, hp: 1, points: 20, color: '#ff7ad9', speed: 175, blurb: 'spat by the Maw' },
+  maw: { name: 'The Maw', radius: 64, hp: 60, points: 3000, color: '#ff2d6f', speed: 60, blurb: 'every fifth wave' },
 };
 
 const LANCER_AIM_SECONDS = 0.85;

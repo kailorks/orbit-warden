@@ -8,6 +8,7 @@
 
 - One screen: score at the top, wave top left, lives top right, Flare meter at the bottom
 - Six enemy kinds, each with one readable rule: Motes drift in, Seeders burst, Weavers spiral, Lancers aim a red line and then strike, Bulwarks turn their shield toward you, and the Maw boss spits spores
+- Fair warning: a chevron flashes at the screen edge where each enemy is about to enter, and any enemy inside the Brink is marked with a pulsing red target
 - The banner always says why you died. Restarting is instant. Synthesised sound (M mutes), pause on P or Esc
 - Plain ES modules, no build step and no network requests
 

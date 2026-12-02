@@ -2,6 +2,7 @@
 // Chrome at 1280x720 over the DevTools protocol, waits for the scene to say it is ready, and saves
 // the frame as a JPEG in screenshots/, lowering the quality until it fits the gate's 256 KiB cap.
 //   node tools/shoot.mjs ["path to chrome"]
+// SHOTS_FILE and SHOTS_OUT override shots.json and screenshots/ (for trying out candidate scenes).
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -10,8 +11,8 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const game = join(root, 'game');
-const outDir = join(root, 'screenshots');
-const scenes = JSON.parse(readFileSync(join(root, 'shots.json'), 'utf8'));
+const outDir = process.env.SHOTS_OUT ?? join(root, 'screenshots');
+const scenes = JSON.parse(readFileSync(process.env.SHOTS_FILE ?? join(root, 'shots.json'), 'utf8'));
 const chrome = process.argv[2] ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const CAP = 256 * 1024;
 const DEBUG_PORT = 9341;

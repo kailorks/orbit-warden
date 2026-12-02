@@ -2,6 +2,8 @@
 // Lancer warning lines, every enemy, bolts, the flare, sparks, score popups and the aim reticle.
 // The HUD and the title / pause / game-over screens are drawn over it by hud.js.
 import { COLORS, CORE, FIELD, FLARE, MONO, ORBIT } from './config.js';
+import { ENEMY_KINDS } from './enemies.js';
+import { SPAWN_DELAY, edgePoint } from './world.js';
 import { createRandom } from './random.js';
 import { drawEnemy, drawHeartstone, drawWarden } from './sprites.js';
 
@@ -113,6 +115,66 @@ function drawLancerWarnings(ctx, world, time) {
   ctx.restore();
 }
 
+/** A chevron at the screen's edge, in the enemy's colour, where each of the next spawns will enter. */
+function drawSpawnWarnings(ctx, world, time) {
+  const wave = world.wave;
+  if (!wave) return;
+  ctx.save();
+  for (let index = wave.next; index < wave.spawns.length; index += 1) {
+    const spawn = wave.spawns[index];
+    const until = spawn.at + SPAWN_DELAY - wave.time;
+    if (until > 0.9) break;
+    const edge = edgePoint(spawn.angle);
+    const inward = spawn.angle + Math.PI;
+    const x = Math.max(22, Math.min(FIELD.width - 22, edge.x + Math.cos(inward) * 48));
+    const y = Math.max(22, Math.min(FIELD.height - 22, edge.y + Math.sin(inward) * 48));
+    const blink = Math.floor(time * 10) % 2 === 0 ? 1 : 0.55;
+    ctx.save();
+    ctx.globalAlpha = blink * Math.min(1, (0.9 - until) * 3 + 0.3);
+    ctx.translate(x, y);
+    ctx.rotate(inward);
+    ctx.fillStyle = spawn.kind === 'maw' ? '#ff2d6f' : ENEMY_KINDS[spawn.kind].color;
+    ctx.strokeStyle = '#0a0614';
+    ctx.lineWidth = 2;
+    const size = spawn.kind === 'maw' ? 22 : 12;
+    ctx.beginPath();
+    ctx.moveTo(size, 0);
+    ctx.lineTo(-size * 0.7, -size * 0.8);
+    ctx.lineTo(-size * 0.3, 0);
+    ctx.lineTo(-size * 0.7, size * 0.8);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/** A pulsing red target ring under every enemy inside the Brink: the threats closest to the Heartstone. */
+function drawThreatMarks(ctx, world, time) {
+  ctx.save();
+  ctx.lineWidth = 2.5;
+  for (const enemy of world.enemies) {
+    if (enemy.kind === 'maw') continue;
+    const distance = Math.hypot(enemy.x - CORE.x, enemy.y - CORE.y);
+    if (distance > ORBIT.radius + 10) continue;
+    const pulse = 0.5 + 0.5 * Math.sin(time * 12 + enemy.id);
+    ctx.strokeStyle = `rgba(255, 59, 79, ${0.55 + pulse * 0.4})`;
+    ctx.beginPath();
+    ctx.arc(enemy.x, enemy.y, enemy.radius + 7 + pulse * 4, 0, Math.PI * 2);
+    ctx.stroke();
+    for (let corner = 0; corner < 4; corner += 1) {
+      const angle = corner * Math.PI / 2 + Math.PI / 4;
+      const reach = enemy.radius + 12 + pulse * 4;
+      ctx.beginPath();
+      ctx.moveTo(enemy.x + Math.cos(angle) * reach, enemy.y + Math.sin(angle) * reach);
+      ctx.lineTo(enemy.x + Math.cos(angle) * (reach + 7), enemy.y + Math.sin(angle) * (reach + 7));
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 function drawBolts(ctx, world) {
   ctx.save();
   ctx.shadowColor = COLORS.orbit;
@@ -210,7 +272,9 @@ export function drawField(ctx, world, controls, time, options = {}) {
   }
   ctx.drawImage(backdrop, 0, 0);
   drawBrinkAndRing(ctx, world, time);
+  drawSpawnWarnings(ctx, world, time);
   drawLancerWarnings(ctx, world, time);
+  drawThreatMarks(ctx, world, time);
   for (const enemy of world.enemies) drawEnemy(ctx, enemy, world.ship, time);
   drawBolts(ctx, world);
   if (world.mode !== 'over' && world.mode !== 'dying') drawWarden(ctx, world.ship, time);
