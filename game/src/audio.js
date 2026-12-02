@@ -53,7 +53,8 @@ export function createAudio() {
     source.start();
   }
 
-  const SIZE_PITCH = { mote: 660, spore: 880, weaver: 740, lancer: 520, seeder: 440, bulwark: 300, maw: 90 };
+  const SIZE_PITCH = { mote: 660, spore: 880, weaver: 740, lancer: 520, seeder: 440, bulwark: 300, maw: 90, wyrm: 70, coil: 360 };
+  const BIG = new Set(['maw', 'wyrm']);
 
   /** Plays the sounds for this frame's world events. */
   function play(events, chain) {
@@ -65,8 +66,9 @@ export function createAudio() {
           break;
         case 'kill': {
           const pitch = SIZE_PITCH[event.kind] ?? 600;
-          tone({ freq: pitch * (1 + Math.min(chain, 40) * 0.02), to: pitch * 0.4, time: event.kind === 'maw' ? 1.2 : 0.16, type: 'square', gain: 0.12 });
-          noise(event.kind === 'maw' ? 1.2 : 0.12, event.kind === 'maw' ? 0.5 : 0.18, event.kind === 'maw' ? 900 : 2600);
+          const big = BIG.has(event.kind);
+          tone({ freq: pitch * (1 + Math.min(chain, 40) * 0.02), to: pitch * 0.4, time: big ? 1.2 : 0.16, type: 'square', gain: 0.12 });
+          noise(big ? 1.2 : 0.12, big ? 0.5 : 0.18, big ? 900 : 2600);
           break;
         }
         case 'hit':
@@ -91,6 +93,18 @@ export function createAudio() {
           break;
         case 'mawSpit':
           tone({ freq: 180, to: 90, time: 0.25, type: 'square', gain: 0.1 });
+          break;
+        case 'wyrmRears':
+          tone({ freq: 140, to: 420, time: 0.9, type: 'sawtooth', gain: 0.14 });
+          break;
+        case 'draft':
+          [659, 880].forEach((freq, index) => tone({ freq, time: 0.12, type: 'sine', gain: 0.1, delay: index * 0.1 }));
+          break;
+        case 'boon':
+          [523, 784, 1047, 1568].forEach((freq, index) => tone({ freq, time: 0.12, type: 'square', gain: 0.07, delay: index * 0.06 }));
+          break;
+        case 'ward':
+          tone({ freq: 1200, to: 600, time: 0.4, type: 'triangle', gain: 0.14 });
           break;
         case 'bossArrives':
           tone({ freq: 70, to: 50, time: 1.6, type: 'sawtooth', gain: 0.25 });

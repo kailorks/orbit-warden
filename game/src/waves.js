@@ -1,6 +1,7 @@
 // The wave director: what each wave sends and when. Waves escalate in a readable way: one new
 // enemy kind joins at a time (announced on the wave's banner), groups come in named formations,
-// the pace rises a little every wave, and every fifth wave the Maw comes to the ring.
+// the pace rises a little every wave, and every fifth wave a boss comes to the ring: the Maw on
+// waves 5, 15, 25 ..., the Wyrm on waves 10, 20, 30 ....
 import { WAVE } from './config.js';
 
 /** The wave each kind first appears in, and the banner line that introduces it. */
@@ -21,8 +22,19 @@ export function wavePace(number) {
   return Math.min(1.95, 1 + 0.075 * (number - 1));
 }
 
+/** Extra hit points every enemy but Motes and Spores carries on wave `number`: +1 every six waves. */
+export function armorOf(number) {
+  return Math.floor((number - 1) / 6);
+}
+
 export function isBossWave(number) {
   return number % WAVE.bossEvery === 0;
+}
+
+/** Which boss wave `number` brings, and how many times that boss has come before (1 for its first). */
+export function bossOf(number) {
+  const count = number / WAVE.bossEvery;
+  return count % 2 === 1 ? { kind: 'maw', level: (count + 1) / 2 } : { kind: 'wyrm', level: count / 2 };
 }
 
 function unlockedKinds(number) {
@@ -78,9 +90,15 @@ export function buildWave(number, rng) {
   const fresh = UNLOCKS.find((unlock) => unlock.wave === number);
   if (isBossWave(number)) {
     const count = number / WAVE.bossEvery;
-    spawns.push({ at: 0.4, kind: 'maw', angle: rng() * Math.PI * 2, boss: count });
-    for (let index = 0; index < 2 + count; index += 1) spawns.push(...ring(4 + index * 7, 6 + count * 2, rng() * Math.PI));
-    subtitle = count === 1 ? 'THE MAW rises. Break its hide before it breaks your ring.' : `THE MAW returns, angrier. (${count})`;
+    const boss = bossOf(number);
+    spawns.push({ at: 0.4, kind: boss.kind, angle: rng() * Math.PI * 2, boss: boss.level });
+    if (boss.kind === 'maw') {
+      for (let index = 0; index < 2 + count; index += 1) spawns.push(...ring(4 + index * 7, 6 + count * 2, rng() * Math.PI));
+      subtitle = boss.level === 1 ? 'THE MAW rises. Break its hide before it breaks your ring.' : `THE MAW returns, angrier. (${boss.level})`;
+    } else {
+      for (let index = 0; index < count; index += 1) spawns.push(...ring(7 + index * 9, 5 + count, rng() * Math.PI));
+      subtitle = boss.level === 1 ? 'THE WYRM uncoils. Sever its coils, and strike its head when it dives.' : `THE WYRM returns, longer. (${boss.level})`;
+    }
   } else {
     const kinds = unlockedKinds(number);
     let budget = 9 + number * 5;
@@ -100,5 +118,5 @@ export function buildWave(number, rng) {
     subtitle = fresh ? fresh.line : number % 2 === 0 ? 'The swarm thickens. Chain your kills.' : 'Faster now. Let them into the Brink for double.';
   }
   spawns.sort((first, second) => first.at - second.at);
-  return { number, pace, boss: isBossWave(number), title: `WAVE ${number}`, subtitle, spawns, next: 0, time: 0 };
+  return { number, pace, armor: armorOf(number), boss: isBossWave(number), title: `WAVE ${number}`, subtitle, spawns, next: 0, time: 0 };
 }

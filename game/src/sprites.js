@@ -130,7 +130,7 @@ export function drawEnemy(ctx, enemy, ship, time) {
   const look = Math.atan2(ship.y - enemy.y, ship.x - enemy.x);
   ctx.save();
   ctx.translate(enemy.x, enemy.y);
-  glow(ctx, spec.color, enemy.kind === 'maw' ? 40 : 18);
+  glow(ctx, spec.color, spec.boss ? 40 : 18);
   switch (enemy.kind) {
     case 'mote': {
       body(ctx, spec.color, enemy.flash);
@@ -289,6 +289,89 @@ export function drawEnemy(ctx, enemy, ship, time) {
       }
       break;
     }
+    case 'coil': {
+      // An armoured link of the Wyrm: a dark plate with a molten seam and a spike to each side.
+      ctx.rotate(enemy.facing);
+      const hot = enemy.flash > 0;
+      ctx.fillStyle = hot ? '#ffe2c4' : '#2a0f08';
+      ctx.strokeStyle = spec.color;
+      ctx.lineWidth = 3;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.3, side * r * 0.7);
+        ctx.lineTo(-r * 0.75, side * r * 1.45);
+        ctx.lineTo(r * 0.35, side * r * 0.78);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * 0.95, r, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      noGlow(ctx);
+      ctx.strokeStyle = hot ? '#ffffff' : '#ffcf6b';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(-r * 0.25, 0, r * 0.62, -1.1, 1.1);
+      ctx.stroke();
+      ctx.fillStyle = '#ffcf6b';
+      ctx.beginPath();
+      ctx.arc(r * 0.2, 0, r * 0.18, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+    case 'wyrm': {
+      // The head of the Wyrm: a horned, armoured skull with burning eyes; its jaws gape when it rears.
+      ctx.rotate(enemy.facing);
+      const rearing = enemy.state === 'warn' || enemy.state === 'dive';
+      const gape = rearing ? 0.45 + Math.abs(Math.sin(time * 9)) * 0.2 : 0.18;
+      ctx.fillStyle = enemy.flash > 0 ? '#ffe2c4' : rearing && Math.floor(time * 10) % 2 === 0 ? '#5a1a08' : '#2a0f08';
+      ctx.strokeStyle = spec.color;
+      ctx.lineWidth = 4;
+      for (const side of [-1, 1]) {
+        // Horns sweeping back.
+        ctx.beginPath();
+        ctx.moveTo(-r * 0.2, side * r * 0.6);
+        ctx.quadraticCurveTo(-r * 1.2, side * r * 1.5, -r * 1.9, side * r * 1.1);
+        ctx.lineTo(-r * 0.7, side * r * 0.35);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Jaws.
+        ctx.save();
+        ctx.rotate(side * gape);
+        ctx.beginPath();
+        ctx.moveTo(r * 0.1, side * r * 0.2);
+        ctx.lineTo(r * 1.55, side * r * 0.12);
+        ctx.lineTo(r * 1.25, side * r * 0.55);
+        ctx.lineTo(r * 0.2, side * r * 0.85);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.beginPath();
+      ctx.ellipse(-r * 0.1, 0, r * 1.05, r * 0.9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      noGlow(ctx);
+      for (const side of [-1, 1]) {
+        glow(ctx, '#ffde3c', 16);
+        ctx.fillStyle = rearing ? '#ffffff' : '#ffde3c';
+        ctx.beginPath();
+        ctx.ellipse(r * 0.35, side * r * 0.38, r * 0.24, r * 0.13, side * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+        noGlow(ctx);
+      }
+      ctx.strokeStyle = '#ffcf6b';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.75, 0);
+      ctx.lineTo(r * 0.05, 0);
+      ctx.stroke();
+      break;
+    }
     default:
       break;
   }
@@ -300,5 +383,10 @@ export function drawEnemy(ctx, enemy, ship, time) {
 export function drawEnemyIcon(ctx, kind, x, y, time) {
   const fake = { kind, x, y, radius: Math.min(ENEMY_KINDS[kind].radius, 22), flash: 0, phase: 1, age: time, spin: 1, state: 'aim', facing: -0.6, vx: 1, vy: 0 };
   if (kind === 'maw') fake.radius = 24;
+  if (kind === 'wyrm') {
+    fake.radius = 17;
+    fake.facing = 0;
+    fake.state = 'warn';
+  }
   drawEnemy(ctx, fake, { x: x + 40, y: y - 30 }, time);
 }

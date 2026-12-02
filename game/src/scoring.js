@@ -1,7 +1,8 @@
 // Scoring pays for risk. Kills keep a chain alive (every 5 kills in a chain add x1, up to x8), a kill
 // inside the Brink (the space between your ring and the Heartstone) pays double, letting an enemy
 // skim past you unharmed is a graze worth points and flare charge, and a wave cleared without
-// losing a life pays a Flawless bonus. Extra lives come every 25,000 points.
+// losing a life pays a Flawless bonus. Extra lives come every 25,000 points. Boons can stretch the
+// chain window, make Brink kills pay x3 and grazes pay double. The run ends on a letter grade.
 import { FLARE, GRAZE, ORBIT, SCORING, SHIP } from './config.js';
 import { ENEMY_KINDS, polar } from './enemies.js';
 
@@ -32,16 +33,16 @@ export function awardKill(world, enemy, byFlare) {
   const score = world.scoring;
   const spec = ENEMY_KINDS[enemy.kind];
   score.chain += 1;
-  score.chainTimer = SCORING.chainWindow;
+  score.chainTimer = world.stats.chainWindow;
   score.bestChain = Math.max(score.bestChain, score.chain);
   score.kills += 1;
   const inBrink = polar(enemy.x, enemy.y).distance < ORBIT.radius;
   if (inBrink) score.brinkKills += 1;
-  const factor = multiplier(score) * (inBrink ? SCORING.brinkFactor : 1);
+  const factor = multiplier(score) * (inBrink ? world.stats.brinkFactor : 1);
   const points = spec.points * factor;
   add(world, points);
-  if (!byFlare) world.flare.charge = Math.min(1, world.flare.charge + FLARE.perKill * (enemy.kind === 'spore' ? 0.3 : 1));
-  world.popups.push({ x: enemy.x, y: enemy.y - enemy.radius - 6, text: `${points}`, tag: inBrink ? 'BRINK' : '', life: 0.9, max: 0.9, color: inBrink ? '#ff7a95' : spec.color, big: points >= 1000 });
+  if (!byFlare) world.flare.charge = Math.min(1, world.flare.charge + FLARE.perKill * world.stats.flareGain * (enemy.kind === 'spore' ? 0.3 : 1));
+  world.popups.push({ x: enemy.x, y: enemy.y - enemy.radius - 6, text: `${points}`, tag: inBrink ? `BRINK x${world.stats.brinkFactor}` : '', life: 0.9, max: 0.9, color: inBrink ? '#ff7a95' : spec.color, big: points >= 1000 });
   return points;
 }
 
@@ -49,9 +50,9 @@ export function awardKill(world, enemy, byFlare) {
 export function awardGraze(world, enemy) {
   const score = world.scoring;
   score.grazes += 1;
-  const points = GRAZE.points * multiplier(score);
+  const points = GRAZE.points * multiplier(score) * world.stats.grazePay;
   add(world, points);
-  world.flare.charge = Math.min(1, world.flare.charge + FLARE.perGraze);
+  world.flare.charge = Math.min(1, world.flare.charge + FLARE.perGraze * world.stats.flareGain);
   world.popups.push({ x: world.ship.x, y: world.ship.y - 26, text: `GRAZE +${points}`, tag: '', life: 0.7, max: 0.7, color: '#bff8ff', big: false });
   world.events.push({ type: 'graze', x: enemy.x, y: enemy.y });
 }
@@ -73,4 +74,19 @@ export function awardWaveClear(world, number, flawless) {
   const points = SCORING.flawlessPerWave * number;
   add(world, points);
   return points;
+}
+
+/** The run's letter grade, from its final score: each grade's floor and the line it earns. */
+export const GRADES = [
+  { grade: 'S', floor: 250000, color: '#ffd25a', line: 'Warden of legend' },
+  { grade: 'A', floor: 120000, color: '#7dffb2', line: 'The swarm fears you' },
+  { grade: 'B', floor: 60000, color: '#3ff3ff', line: 'A steady ring' },
+  { grade: 'C', floor: 25000, color: '#b67bff', line: 'Getting the feel' },
+  { grade: 'D', floor: 0, color: '#ff7a95', line: 'The swarm got through' },
+];
+
+/** The grade a final score earns, and the score the next grade up needs (null at the top). */
+export function gradeFor(points) {
+  const index = GRADES.findIndex((entry) => points >= entry.floor);
+  return { ...GRADES[index], next: index > 0 ? GRADES[index - 1].floor : null };
 }

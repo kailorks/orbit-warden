@@ -10,6 +10,7 @@ import { createWorld, stepWorld } from './world.js';
 import { drawField } from './render.js';
 import { drawGameOver, drawHud, drawPaused, drawTitle } from './hud.js';
 import { renderScene } from './shots.js';
+import { BOONS } from './boons.js';
 
 const BEST_KEY = 'orbit-warden.best';
 const canvas = document.getElementById('game');
@@ -93,6 +94,8 @@ function startGame() {
       audio.pulse(dt, world.wave.number, world.mode === 'play');
       for (const event of world.events) {
         if (event.type === 'wave') status.textContent = `Wave ${event.number}`;
+        if (event.type === 'draft') status.textContent = `Choose a boon: ${world.draft.options.map((id, index) => `${index + 1} ${BOONS[id].name}`).join(', ')}.`;
+        if (event.type === 'boon') status.textContent = `Boon taken: ${BOONS[event.id].name}.`;
         if (event.type === 'lifeLost') status.textContent = `Life lost: ${event.reason}. ${world.lives} left.`;
       }
       world.events.length = 0;

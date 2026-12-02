@@ -1,7 +1,8 @@
-// The screenshot scenes behind ?shot=play|boss|title|end. Each plays the real rules forward from a
-// fresh seeded run, steered by the autopilot, and stops on a moment worth showing: a busy wave with a
-// chain going, the Maw mid-fight, the title screen over an attract run, and the game over screen
-// after a real run ends. The same seed always gives the same frame.
+// The screenshot scenes behind ?shot=<scene>. Each plays the real rules forward from a fresh seeded
+// run, steered by the autopilot (which drafts its own boons), and stops on a moment worth showing: a
+// busy wave with a chain going, a flare going off, the boon draft, the Maw or the Wyrm mid-fight,
+// the title screen over an attract run, and the game over screen after a real run ends. The same
+// seed always gives the same frame.
 import { CORE, STEP } from './config.js';
 import { autopilot } from './autopilot.js';
 import { createWorld, stepWorld } from './world.js';
@@ -41,6 +42,17 @@ const SCENES = {
     const kinds = (w) => new Set(w.enemies.map((e) => e.kind)).size;
     // Just after a flare goes off, with a mixed swarm closing in.
     run(world, (w) => w.wave.number >= 6 && !w.wave.boss && w.banner === null && w.flare.timer > 0.22 && w.flare.timer < 0.3 && w.enemies.length >= 10 && kinds(w) >= 4 && near(w) >= 4 && w.lives <= 5);
+    return { hud: true };
+  },
+  draft(world) {
+    const kinds = (w) => new Set(w.taken.filter((id) => id !== 'mend')).size;
+    run(world, (w) => w.waveState === 'draft' && w.wave.number >= 7 && kinds(w) >= 5 && w.draft.time > 0.5 && !w.draft.options.includes('mend'));
+    return { hud: true };
+  },
+  wyrm(world) {
+    const head = (w) => w.enemies.find((e) => e.kind === 'wyrm');
+    const diving = (h) => h && h.state === 'dive' && h.timer < 1.5 && h.timer > 1.0 && h.links >= 6 && h.hp < h.maxHp * 0.9;
+    run(world, (w) => w.banner === null && diving(head(w)) && w.lives >= 2, (w) => (w.wave.number >= 10 ? 'fair' : 'good'));
     return { hud: true };
   },
   title(world) {

@@ -2,7 +2,7 @@
 // Lancer warning lines, every enemy, bolts, the flare, sparks, score popups and the aim reticle.
 // The HUD and the title / pause / game-over screens are drawn over it by hud.js.
 import { COLORS, CORE, FIELD, FLARE, MONO, ORBIT } from './config.js';
-import { ENEMY_KINDS } from './enemies.js';
+import { ENEMY_KINDS, isBossPart } from './enemies.js';
 import { SPAWN_DELAY, edgePoint } from './world.js';
 import { createRandom } from './random.js';
 import { drawEnemy, drawHeartstone, drawWarden } from './sprites.js';
@@ -133,10 +133,11 @@ function drawSpawnWarnings(ctx, world, time) {
     ctx.globalAlpha = blink * Math.min(1, (0.9 - until) * 3 + 0.3);
     ctx.translate(x, y);
     ctx.rotate(inward);
-    ctx.fillStyle = spawn.kind === 'maw' ? '#ff2d6f' : ENEMY_KINDS[spawn.kind].color;
+    const boss = Boolean(ENEMY_KINDS[spawn.kind].boss);
+    ctx.fillStyle = ENEMY_KINDS[spawn.kind].color;
     ctx.strokeStyle = '#0a0614';
     ctx.lineWidth = 2;
-    const size = spawn.kind === 'maw' ? 22 : 12;
+    const size = boss ? 22 : 12;
     ctx.beginPath();
     ctx.moveTo(size, 0);
     ctx.lineTo(-size * 0.7, -size * 0.8);
@@ -155,7 +156,7 @@ function drawThreatMarks(ctx, world, time) {
   ctx.save();
   ctx.lineWidth = 2.5;
   for (const enemy of world.enemies) {
-    if (enemy.kind === 'maw') continue;
+    if (isBossPart(enemy)) continue;
     const distance = Math.hypot(enemy.x - CORE.x, enemy.y - CORE.y);
     if (distance > ORBIT.radius + 10) continue;
     const pulse = 0.5 + 0.5 * Math.sin(time * 12 + enemy.id);
@@ -171,6 +172,92 @@ function drawThreatMarks(ctx, world, time) {
       ctx.lineTo(enemy.x + Math.cos(angle) * (reach + 7), enemy.y + Math.sin(angle) * (reach + 7));
       ctx.stroke();
     }
+  }
+  ctx.restore();
+}
+
+/** The stretch of ring a rearing Wyrm is about to dive through, lit red until its tail has passed. */
+function drawDiveArcs(ctx, world, time) {
+  for (const enemy of world.enemies) {
+    if (enemy.kind !== 'wyrm' || !enemy.danger) continue;
+    const { from, to } = enemy.danger;
+    const pulse = 0.55 + 0.45 * Math.sin(time * 18);
+    ctx.save();
+    ctx.shadowColor = '#ff3b4f';
+    ctx.shadowBlur = 20;
+    ctx.strokeStyle = `rgba(255, 59, 79, ${0.5 + pulse * 0.45})`;
+    ctx.lineWidth = 16;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(CORE.x, CORE.y, ORBIT.radius, from, to, to < from);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    if (enemy.state === 'warn') {
+      const middle = (from + to) / 2;
+      const x = CORE.x + Math.cos(middle) * (ORBIT.radius + 40);
+      const y = CORE.y + Math.sin(middle) * (ORBIT.radius + 40);
+      ctx.font = `900 22px ${MONO}`;
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = '#0a0614';
+      ctx.strokeText('DIVE!', x, y + 8);
+      ctx.fillStyle = '#ff5a6c';
+      ctx.fillText('DIVE!', x, y + 8);
+    }
+    ctx.restore();
+  }
+}
+
+/** The drones of the warden, and the faint track they circle on. */
+function drawDrones(ctx, world, time) {
+  if (world.drones.length === 0 || world.mode !== 'play') return;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(125, 255, 178, 0.18)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(world.ship.x, world.ship.y, 50, 0, Math.PI * 2);
+  ctx.stroke();
+  for (const drone of world.drones) {
+    ctx.save();
+    ctx.translate(drone.x, drone.y);
+    ctx.rotate(drone.angle + Math.PI / 2 + time * 2);
+    ctx.shadowColor = '#7dffb2';
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = drone.cooldown > 0.2 ? '#ffffff' : '#7dffb2';
+    ctx.strokeStyle = '#0a0614';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -11);
+    ctx.lineTo(8, 0);
+    ctx.lineTo(0, 11);
+    ctx.lineTo(-8, 0);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/** Heart Ward: a golden shell around the Heartstone, one bead per breach it will still stop this wave. */
+function drawWard(ctx, world, time) {
+  if (world.wardLeft <= 0) return;
+  ctx.save();
+  ctx.shadowColor = '#ffd25a';
+  ctx.shadowBlur = 14;
+  ctx.strokeStyle = `rgba(255, 210, 90, ${0.55 + Math.sin(time * 3) * 0.15})`;
+  ctx.lineWidth = 3;
+  ctx.setLineDash([10, 6]);
+  ctx.beginPath();
+  ctx.arc(CORE.x, CORE.y, CORE.radius + 18, time * 0.6, time * 0.6 + Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#ffd25a';
+  for (let index = 0; index < world.wardLeft; index += 1) {
+    const angle = -Math.PI / 2 + (index - (world.wardLeft - 1) / 2) * 0.5;
+    ctx.beginPath();
+    ctx.arc(CORE.x + Math.cos(angle) * (CORE.radius + 18), CORE.y + Math.sin(angle) * (CORE.radius + 18), 5, 0, Math.PI * 2);
+    ctx.fill();
   }
   ctx.restore();
 }
@@ -197,12 +284,13 @@ function drawEffects(ctx, world) {
   ctx.globalCompositeOperation = 'lighter';
   if (world.flare.timer > 0) {
     const progress = 1 - world.flare.timer / FLARE.duration;
-    const nova = ctx.createRadialGradient(world.flare.x, world.flare.y, 0, world.flare.x, world.flare.y, FLARE.radius * (0.4 + progress * 0.7));
+    const radius = world.flare.radius ?? FLARE.radius;
+    const nova = ctx.createRadialGradient(world.flare.x, world.flare.y, 0, world.flare.x, world.flare.y, radius * (0.4 + progress * 0.7));
     nova.addColorStop(0, `rgba(255, 250, 200, ${0.55 * (1 - progress)})`);
     nova.addColorStop(1, 'rgba(255, 220, 80, 0)');
     ctx.fillStyle = nova;
     ctx.beginPath();
-    ctx.arc(world.flare.x, world.flare.y, FLARE.radius * 1.1, 0, Math.PI * 2);
+    ctx.arc(world.flare.x, world.flare.y, radius * 1.1, 0, Math.PI * 2);
     ctx.fill();
   }
   for (const ring of fx.rings) {
@@ -272,11 +360,14 @@ export function drawField(ctx, world, controls, time, options = {}) {
   }
   ctx.drawImage(backdrop, 0, 0);
   drawBrinkAndRing(ctx, world, time);
+  drawWard(ctx, world, time);
+  drawDiveArcs(ctx, world, time);
   drawSpawnWarnings(ctx, world, time);
   drawLancerWarnings(ctx, world, time);
   drawThreatMarks(ctx, world, time);
   for (const enemy of world.enemies) drawEnemy(ctx, enemy, world.ship, time);
   drawBolts(ctx, world);
+  drawDrones(ctx, world, time);
   if (world.mode !== 'over' && world.mode !== 'dying') drawWarden(ctx, world.ship, time);
   drawEffects(ctx, world);
   drawPopups(ctx, world);

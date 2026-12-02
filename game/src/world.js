@@ -1,14 +1,16 @@
-// The rules of Orbit Warden, stepped at a fixed rate: waves arrive, bolts and the flare destroy
-// enemies, an enemy that touches the warden or reaches the Heartstone costs a life (and the banner
-// says which), and the run ends when the last life is gone. Nothing here draws or plays a sound:
-// it pushes `events` that the renderer and the audio read.
-import { BOLT, CORE, FIELD, FLARE, GRAZE, SHIP, WAVE } from './config.js';
+// The rules of Orbit Warden, stepped at a fixed rate: waves arrive, bolts, drones and the flare
+// destroy enemies, an enemy that touches the warden or reaches the Heartstone costs a life (and the
+// banner says which), every cleared wave opens a boon draft, and the run ends when the last life is
+// gone. Nothing here draws or plays a sound: it pushes `events` that the renderer and the audio read.
+import { BOLT, CORE, FIELD, FLARE, SHIP, WAVE } from './config.js';
 import { createRandom } from './random.js';
-import { ENEMY_KINDS, hitsShield, makeEnemy, makeMaw, updateEnemy } from './enemies.js';
+import { ENEMY_KINDS, hitsShield, isBossPart, makeEnemy, makeMaw, updateEnemy } from './enemies.js';
 import { buildWave } from './waves.js';
-import { createWarden, releaseFlare, updateWarden } from './warden.js';
+import { createWarden, releaseFlare, updateDrones, updateWarden } from './warden.js';
 import { awardGraze, awardKill, awardWaveClear, createScore, tickChain } from './scoring.js';
 import { burst, createEffects, flash, shake, shockRing, updateEffects } from './effects.js';
+import { BOONS, createBoons, deriveStats, openDraft, stepDraft, takeBoon } from './boons.js';
+import { headArmoured, makeWyrm, severCoil, updateWyrmPart } from './wyrm.js';
 
 const SPAWN_MARGIN = 26;
 export const SPAWN_DELAY = 0.9;
@@ -38,7 +40,15 @@ export function createWorld(seed, firstWave = 1) {
     deathReason: '',
     dyingTimer: 0,
     final: null,
+    boons: createBoons(),
+    stats: null,
+    taken: [],
+    draft: null,
+    wardLeft: 0,
+    drones: [],
+    bossesFelled: 0,
   };
+  world.stats = deriveStats(world.boons);
   startWave(world, firstWave);
   return world;
 }
@@ -47,6 +57,7 @@ function startWave(world, number) {
   world.wave = buildWave(number, world.rng);
   world.waveState = 'fight';
   world.lostThisWave = false;
+  world.wardLeft = world.stats.wards;
   world.banner = { text: world.wave.title, sub: world.wave.subtitle, time: WAVE.introSeconds, color: world.wave.boss ? '#ff4f7b' : '#3ff3ff' };
   world.events.push({ type: 'wave', number });
 }
@@ -63,6 +74,10 @@ export function edgePoint(angle) {
 
 function spawnEnemy(world, kind, x, y, extra) {
   const enemy = makeEnemy(kind, x, y, world.wave.pace, world.rng);
+  if (kind !== 'mote' && kind !== 'spore') {
+    enemy.hp += world.wave.armor;
+    enemy.maxHp = enemy.hp;
+  }
   if (extra.vx !== undefined) {
     enemy.vx = extra.vx;
     enemy.vy = extra.vy;
@@ -78,9 +93,9 @@ function runDirector(world, dt) {
     const spawn = wave.spawns[wave.next];
     wave.next += 1;
     const point = edgePoint(spawn.angle);
-    if (spawn.kind === 'maw') {
-      const maw = makeMaw(point.x, point.y, spawn.boss, world.rng);
-      world.enemies.push(maw);
+    if (spawn.kind === 'maw' || spawn.kind === 'wyrm') {
+      if (spawn.kind === 'maw') world.enemies.push(makeMaw(point.x, point.y, spawn.boss, world.rng));
+      else world.enemies.push(...makeWyrm(point.x, point.y, spawn.boss, world.rng));
       world.events.push({ type: 'bossArrives' });
       shake(world.fx, 10);
     } else {
@@ -95,19 +110,41 @@ function runDirector(world, dt) {
     world.events.push({ type: 'waveClear', flawless: bonus > 0 });
   } else if (world.waveState === 'clear') {
     world.clearTimer -= dt;
-    if (world.clearTimer <= 0) startWave(world, wave.number + 1);
+    if (world.clearTimer <= 0) {
+      const draft = openDraft(world);
+      if (draft.options.length === 0) {
+        startWave(world, wave.number + 1);
+        return;
+      }
+      world.waveState = 'draft';
+      world.draft = draft;
+      world.bolts.length = 0;
+      world.events.push({ type: 'draft' });
+    }
   }
 }
 
-/** Destroys `enemy`, scores it, and lets a Seeder burst or the Maw fall. */
+/** The boon draft between waves: waits for a pick, applies it and sends the next wave. */
+function runDraft(world, controls, dt) {
+  const id = stepDraft(world, controls, dt);
+  if (id === null) return;
+  takeBoon(world, id);
+  world.events.push({ type: 'boon', id });
+  const spec = BOONS[id];
+  world.popups.push({ x: world.ship.x, y: world.ship.y - 34, text: spec.name, tag: '', life: 1.4, max: 1.4, color: spec.color, big: false });
+  world.draft = null;
+  startWave(world, world.wave.number + 1);
+}
+
+/** Destroys `enemy`, scores it, and lets a Seeder burst, a Wyrm coil wound its head, or a boss fall. */
 function destroy(world, enemy, byFlare) {
   if (!enemy.alive) return;
   enemy.alive = false;
   const spec = ENEMY_KINDS[enemy.kind];
   awardKill(world, enemy, byFlare);
-  burst(world.fx, enemy.x, enemy.y, spec.color, enemy.kind === 'maw' ? 140 : 16 + enemy.radius, enemy.kind === 'maw' ? 520 : 260);
-  shockRing(world.fx, enemy.x, enemy.y, spec.color, enemy.radius * 3.2, 0.35);
-  shake(world.fx, enemy.kind === 'maw' ? 16 : enemy.radius > 18 ? 4 : 1.5);
+  burst(world.fx, enemy.x, enemy.y, spec.color, spec.boss ? 140 : 16 + enemy.radius, spec.boss ? 520 : 260);
+  shockRing(world.fx, enemy.x, enemy.y, spec.color, enemy.radius * (spec.boss ? 5 : 3.2), spec.boss ? 0.6 : 0.35);
+  shake(world.fx, spec.boss ? 16 : enemy.radius > 18 ? 4 : 1.5);
   world.events.push({ type: 'kill', kind: enemy.kind, x: enemy.x, y: enemy.y });
   if (enemy.kind === 'seeder') {
     const heading = Math.atan2(enemy.vy, enemy.vx);
@@ -117,10 +154,15 @@ function destroy(world, enemy, byFlare) {
       child.x += Math.cos(angle) * 10;
     }
   }
-  if (enemy.kind === 'maw') {
-    for (const other of world.enemies) if (other.kind === 'spore' && other.alive) other.alive = false;
+  if (enemy.kind === 'coil' && severCoil(world, enemy)) destroy(world, enemy.head, byFlare);
+  if (spec.boss) {
+    world.bossesFelled += 1;
+    for (const other of world.enemies) {
+      if (other.kind === 'spore' && other.alive) other.alive = false;
+      if (other.kind === 'coil' && other.alive && other.head === enemy) destroy(world, other, true);
+    }
     flash(world.fx, '#ffd0e0', 0.8);
-    world.banner = { text: 'THE MAW FALLS', sub: `+${(ENEMY_KINDS.maw.points).toLocaleString('en-US')} and more`, time: 2, color: '#ffd25a' };
+    world.banner = { text: `${spec.name.toUpperCase()} FALLS`, sub: `+${spec.points.toLocaleString('en-US')} and more`, time: 2, color: '#ffd25a' };
   }
 }
 
@@ -137,7 +179,7 @@ function loseLife(world, reason) {
   shake(world.fx, 14);
   flash(world.fx, '#ff3050', 0.55);
   for (const enemy of world.enemies) {
-    if (enemy.kind === 'maw' || !enemy.alive) continue;
+    if (isBossPart(enemy) || !enemy.alive) continue;
     const nearCore = Math.hypot(enemy.x - CORE.x, enemy.y - CORE.y) < 260;
     const nearShip = Math.hypot(enemy.x - world.ship.x, enemy.y - world.ship.y) < 170;
     if (nearCore || nearShip) {
@@ -155,6 +197,17 @@ function loseLife(world, reason) {
   }
 }
 
+/** Deals `damage` to `enemy` (from a bolt or a drone); destroys it when its hit points run out. */
+function hurt(world, enemy, damage, x, y) {
+  enemy.hp -= damage;
+  enemy.flash = 0.08;
+  if (enemy.hp <= 0) destroy(world, enemy, false);
+  else {
+    burst(world.fx, x, y, '#ffffff', 3, 120);
+    world.events.push({ type: 'hit' });
+  }
+}
+
 function moveBolts(world, dt) {
   for (const bolt of world.bolts) {
     bolt.x += bolt.vx * dt;
@@ -162,39 +215,53 @@ function moveBolts(world, dt) {
     bolt.life -= dt;
     if (bolt.life <= 0) continue;
     for (const enemy of world.enemies) {
-      if (!enemy.alive) continue;
+      if (!enemy.alive || bolt.hits.includes(enemy.id)) continue;
       const reach = enemy.radius + BOLT.radius;
       if ((bolt.x - enemy.x) ** 2 + (bolt.y - enemy.y) ** 2 > reach * reach) continue;
-      bolt.life = 0;
-      if (hitsShield(enemy, bolt.x - bolt.vx * 0.04, bolt.y - bolt.vy * 0.04)) {
+      if (hitsShield(enemy, bolt.x - bolt.vx * 0.04, bolt.y - bolt.vy * 0.04) || headArmoured(enemy)) {
+        bolt.life = 0;
         burst(world.fx, bolt.x, bolt.y, '#e2ccff', 5, 160);
         world.events.push({ type: 'deflect' });
         break;
       }
-      enemy.hp -= BOLT.damage;
-      enemy.flash = 0.08;
-      if (enemy.hp <= 0) destroy(world, enemy, false);
-      else {
-        burst(world.fx, bolt.x, bolt.y, '#ffffff', 3, 120);
-        world.events.push({ type: 'hit' });
-      }
+      bolt.hits.push(enemy.id);
+      if (bolt.pierce > 0) bolt.pierce -= 1;
+      else bolt.life = 0;
+      hurt(world, enemy, BOLT.damage, bolt.x, bolt.y);
       break;
     }
   }
   world.bolts = world.bolts.filter((bolt) => bolt.life > 0 && bolt.x > -40 && bolt.x < FIELD.width + 40 && bolt.y > -40 && bolt.y < FIELD.height + 40);
 }
 
+/** Each drone that touches an enemy deals it a blow, then needs a moment before the next. */
+function droneStrikes(world) {
+  for (const drone of world.drones) {
+    if (drone.cooldown > 0) continue;
+    for (const enemy of world.enemies) {
+      if (!enemy.alive) continue;
+      if (Math.hypot(enemy.x - drone.x, enemy.y - drone.y) > enemy.radius + drone.radius) continue;
+      drone.cooldown = 0.3;
+      hurt(world, enemy, 1, drone.x, drone.y);
+      break;
+    }
+  }
+}
+
 function resolveFlare(world) {
+  const radius = world.stats.flareRadius;
+  world.flare.radius = radius;
   for (const enemy of world.enemies) {
     if (!enemy.alive) continue;
-    if (Math.hypot(enemy.x - world.flare.x, enemy.y - world.flare.y) > FLARE.radius + enemy.radius) continue;
-    if (enemy.kind === 'maw') {
-      enemy.hp -= FLARE.bossDamage;
+    if (Math.hypot(enemy.x - world.flare.x, enemy.y - world.flare.y) > radius + enemy.radius) continue;
+    if (isBossPart(enemy)) {
+      // Bosses and their armoured coils only take a heavy blow; everything else is gone.
+      enemy.hp -= ENEMY_KINDS[enemy.kind].boss ? FLARE.bossDamage : FLARE.bossDamage / 3;
       enemy.flash = 0.2;
       if (enemy.hp <= 0) destroy(world, enemy, true);
     } else destroy(world, enemy, true);
   }
-  shockRing(world.fx, world.flare.x, world.flare.y, '#fff27a', FLARE.radius, FLARE.duration);
+  shockRing(world.fx, world.flare.x, world.flare.y, '#fff27a', radius, FLARE.duration);
   burst(world.fx, world.flare.x, world.flare.y, '#fff27a', 70, 520);
   flash(world.fx, '#fff6b0', 0.35);
   shake(world.fx, 8);
@@ -207,22 +274,31 @@ function moveEnemies(world, dt) {
   for (let index = 0; index < count; index += 1) {
     const enemy = world.enemies[index];
     if (!enemy.alive) continue;
-    updateEnemy(enemy, world, dt, spawn);
+    const part = isBossPart(enemy);
+    if (enemy.kind === 'wyrm' || enemy.kind === 'coil') updateWyrmPart(enemy, world, dt, spawn);
+    else updateEnemy(enemy, world, dt, spawn);
     const fromShip = Math.hypot(enemy.x - ship.x, enemy.y - ship.y);
     if (world.mode === 'play' && ship.invulnerable <= 0 && fromShip < enemy.radius + SHIP.radius) {
-      if (enemy.kind !== 'maw') enemy.alive = false;
-      loseLife(world, `Struck by a ${ENEMY_KINDS[enemy.kind].name}`);
+      if (!part) enemy.alive = false;
+      const name = ENEMY_KINDS[enemy.kind].name;
+      loseLife(world, enemy.kind === 'coil' ? "Caught in the Wyrm's coils" : part ? `Struck by ${name}` : `Struck by a ${name}`);
       continue;
     }
-    if (!enemy.grazed && ship.invulnerable <= 0 && fromShip < enemy.radius + GRAZE.distance && enemy.kind !== 'maw') {
+    if (!enemy.grazed && ship.invulnerable <= 0 && fromShip < enemy.radius + world.stats.grazeDistance && !ENEMY_KINDS[enemy.kind].boss) {
       enemy.grazed = true;
       awardGraze(world, enemy);
     }
     const fromCore = Math.hypot(enemy.x - CORE.x, enemy.y - CORE.y);
-    if (fromCore < CORE.radius + enemy.radius * 0.6 && enemy.kind !== 'maw') {
+    if (fromCore < CORE.radius + enemy.radius * 0.6 && !part) {
       enemy.alive = false;
       burst(world.fx, enemy.x, enemy.y, '#ffc93c', 30, 300);
-      if (world.mode === 'play') loseLife(world, `A ${ENEMY_KINDS[enemy.kind].name} breached the Heartstone`);
+      if (world.mode !== 'play') continue;
+      if (world.wardLeft > 0) {
+        world.wardLeft -= 1;
+        shockRing(world.fx, CORE.x, CORE.y, '#ffd25a', 120, 0.5);
+        world.popups.push({ x: CORE.x, y: CORE.y - 52, text: 'WARDED', tag: '', life: 1, max: 1, color: '#ffd25a', big: false });
+        world.events.push({ type: 'ward' });
+      } else loseLife(world, `A ${ENEMY_KINDS[enemy.kind].name} breached the Heartstone`);
       continue;
     }
     if (enemy.kind === 'spore' && (enemy.x < -60 || enemy.x > FIELD.width + 60 || enemy.y < -60 || enemy.y > FIELD.height + 60)) enemy.alive = false;
@@ -245,16 +321,23 @@ export function stepWorld(world, controls, dt) {
     if (world.dyingTimer <= 0) {
       world.mode = 'over';
       const score = world.scoring;
-      world.final = { score: score.score, wave: world.wave.number, kills: score.kills, bestChain: score.bestChain, grazes: score.grazes, brinkKills: score.brinkKills, reason: world.deathReason };
+      world.final = { score: score.score, wave: world.wave.number, kills: score.kills, bestChain: score.bestChain, grazes: score.grazes, brinkKills: score.brinkKills, bosses: world.bossesFelled, taken: [...world.taken], reason: world.deathReason };
       world.events.push({ type: 'gameOver' });
     }
     return;
   }
-  updateWarden(world, controls, dt);
-  if (controls.flare && releaseFlare(world)) resolveFlare(world);
   world.flare.timer = Math.max(0, world.flare.timer - dt);
+  if (world.waveState === 'draft') {
+    runDraft(world, controls, dt);
+    updateDrones(world, dt);
+    return;
+  }
+  updateWarden(world, controls, dt);
+  updateDrones(world, dt);
+  if (controls.flare && releaseFlare(world)) resolveFlare(world);
   runDirector(world, dt);
   moveBolts(world, dt);
+  droneStrikes(world);
   moveEnemies(world, dt);
   tickChain(world, dt);
 }

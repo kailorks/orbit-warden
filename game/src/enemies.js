@@ -4,14 +4,22 @@
 import { CORE } from './config.js';
 
 export const ENEMY_KINDS = {
-  mote: { name: 'Mote', radius: 16, hp: 1, points: 50, color: '#ff4fa3', speed: 62, blurb: 'drifts straight for the Heartstone' },
+  mote: { name: 'Mote', radius: 16, hp: 1, points: 50, color: '#ff4fa3', speed: 62, blurb: 'drifts straight at the gem' },
   seeder: { name: 'Seeder', radius: 23, hp: 2, points: 120, color: '#ffa62b', speed: 46, blurb: 'bursts into two Motes' },
   weaver: { name: 'Weaver', radius: 17, hp: 1, points: 150, color: '#a6ff3d', speed: 44, blurb: 'spirals in around the ring' },
   lancer: { name: 'Lancer', radius: 18, hp: 2, points: 250, color: '#ff3b4f', speed: 90, blurb: 'aims a red line, then strikes' },
-  bulwark: { name: 'Bulwark', radius: 27, hp: 5, points: 400, color: '#b67bff', speed: 30, blurb: 'shield turns to face you: flank it' },
+  bulwark: { name: 'Bulwark', radius: 27, hp: 5, points: 400, color: '#b67bff', speed: 30, blurb: 'shield faces you: flank it' },
   spore: { name: 'Spore', radius: 10, hp: 1, points: 20, color: '#ff7ad9', speed: 175, blurb: 'spat by the Maw' },
-  maw: { name: 'The Maw', radius: 64, hp: 60, points: 3000, color: '#ff2d6f', speed: 60, blurb: 'every fifth wave' },
+  maw: { name: 'The Maw', radius: 64, hp: 60, points: 3000, color: '#ff2d6f', speed: 60, blurb: 'boss: spits spore fans', boss: true },
+  wyrm: { name: 'The Wyrm', radius: 34, hp: 60, points: 4000, color: '#ff7a2b', speed: 0, blurb: 'boss: dives through the ring', boss: true },
+  coil: { name: 'Wyrm Coil', radius: 21, hp: 4, points: 150, color: '#ff9d4a', speed: 0, blurb: 'sever it to wound the Wyrm', part: true },
 };
+
+/** Bosses and boss body parts: they are not cleared by a lost life and never breach the Heartstone. */
+export function isBossPart(enemy) {
+  const spec = ENEMY_KINDS[enemy.kind];
+  return Boolean(spec.boss || spec.part);
+}
 
 const LANCER_AIM_SECONDS = 0.85;
 const LANCER_DASH_SPEED = 780;
@@ -55,7 +63,7 @@ export function makeEnemy(kind, x, y, pace, rng) {
 /** The Maw for boss number `count` (1 for wave 5, 2 for wave 10, ...). */
 export function makeMaw(x, y, count, rng) {
   const maw = makeEnemy('maw', x, y, 1, rng);
-  maw.hp = 46 + count * 16;
+  maw.hp = 60 + count * 30;
   maw.maxHp = maw.hp;
   maw.timer = 1.6;
   maw.spawnTimer = 3.4;

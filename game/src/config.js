@@ -18,7 +18,7 @@ export const SHIP = { radius: 12, invulnerable: 2.2, startLives: 3, maxLives: 6,
 export const BOLT = { speed: 960, life: 0.44, radius: 4, cooldown: 0.1, damage: 1, spread: 0.035 };
 
 /** The flare: a nova around the warden, charged by kills and grazes. */
-export const FLARE = { radius: 250, perKill: 0.045, perGraze: 0.05, bossDamage: 14, duration: 0.45 };
+export const FLARE = { radius: 250, perKill: 0.045, perGraze: 0.05, bossDamage: 18, duration: 0.45 };
 
 /** How close an enemy may pass the warden, unharmed, to count as a graze. */
 export const GRAZE = { distance: 40, points: 25 };
