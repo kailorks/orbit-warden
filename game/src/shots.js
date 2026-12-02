@@ -52,7 +52,9 @@ const SCENES = {
   wyrm(world) {
     const head = (w) => w.enemies.find((e) => e.kind === 'wyrm');
     const diving = (h) => h && h.state === 'dive' && h.timer < 1.5 && h.timer > 1.0 && h.links >= 6 && h.hp < h.maxHp * 0.9;
-    run(world, (w) => w.wave.number === 10 && w.banner === null && diving(head(w)) && w.lives >= 2, (w) => (w.wave.number >= 10 ? 'fair' : 'good'));
+    const kinds = (w) => new Set(w.enemies.map((e) => e.kind)).size;
+    // Mid-dive, its brood around it (five kinds on the field) and the warden firing.
+    run(world, (w) => w.wave.number === 10 && w.banner === null && diving(head(w)) && w.lives >= 2 && kinds(w) >= 5 && w.bolts.length >= 5, (w) => (w.wave.number >= 10 ? 'fair' : 'good'));
     return { hud: true };
   },
   title(world) {

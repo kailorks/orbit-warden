@@ -89,6 +89,23 @@ function formation(shape, kind, at, angle, rng) {
   return out;
 }
 
+/**
+ * The packs that fly with a boss: `packs` times, `every` seconds apart from `from`, two small
+ * formations of two of `kinds` (taken in turn) come in from opposite sides.
+ */
+function escorts(kinds, packs, from, every, rng) {
+  const out = [];
+  for (let index = 0; index < packs; index += 1) {
+    const angle = rng() * Math.PI * 2;
+    for (let side = 0; side < 2; side += 1) {
+      const kind = kinds[(index + side) % kinds.length];
+      const shape = kind === 'bulwark' ? 'single' : 'cluster';
+      out.push(...formation(shape, kind, from + index * every + side * 0.5, angle + side * Math.PI, rng));
+    }
+  }
+  return out;
+}
+
 /** A ring of Motes closing from every side at once: the swarm's signature attack. */
 function ring(at, count, offset) {
   const out = [];
@@ -111,10 +128,12 @@ export function buildWave(number, rng) {
     spawns.push({ at: 0.4, kind: boss.kind, angle: rng() * Math.PI * 2, boss: boss.level });
     if (boss.kind === 'maw') {
       for (let index = 0; index < 2 + count; index += 1) spawns.push(...ring(4 + index * 7, 6 + count * 2, rng() * Math.PI));
+      spawns.push(...escorts(['seeder', 'weaver', 'lancer'], 1 + count, 6, 7, rng));
       subtitle = boss.level === 1 ? 'THE MAW rises. Break its hide before it breaks your ring.' : `THE MAW returns, angrier. (${boss.level})`;
     } else {
       for (let index = 0; index < count; index += 1) spawns.push(...ring(7 + index * 9, 5 + count, rng() * Math.PI));
-      subtitle = boss.level === 1 ? 'THE WYRM uncoils. Sever its coils, and strike its head when it dives.' : `THE WYRM returns, longer. (${boss.level})`;
+      spawns.push(...escorts(['weaver', 'lancer', 'bulwark'], 1 + count, 3, 6, rng));
+      subtitle = boss.level === 1 ? 'THE WYRM uncoils, its brood around it. Sever the coils, strike the head as it dives.' : `THE WYRM returns, longer. (${boss.level})`;
     }
   } else {
     const kinds = unlockedKinds(number);
